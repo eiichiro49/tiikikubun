@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>介護報酬 地域区分 上乗せ割合検索</title>
+<title>9年度介護報酬改定 地域区分 改定シミュレーション</title>
 <style>
   :root{
     --bg:#f4f6f9; --card:#ffffff; --ink:#1a2433; --sub:#5b6b80;
@@ -44,12 +44,25 @@
   .badge.up{background:var(--up);color:var(--up-ink)}
   .badge.down{background:var(--down);color:var(--down-ink)}
   .badge.same{background:var(--same);color:var(--same-ink)}
+  .impact{margin-top:18px;border-top:1px dashed var(--line);padding-top:16px}
+  .impact h2{font-size:13.5px;color:var(--sub);font-weight:600;text-align:center;margin-bottom:10px}
+  .imp-grid{display:flex;gap:10px}
+  .imp-cell{flex:1;background:#f7f9fb;border:1px solid var(--line);border-radius:10px;padding:10px 8px;text-align:center}
+  .imp-cell .l{font-size:11.5px;color:var(--sub);margin-bottom:3px}
+  .imp-cell .v{font-size:16px;font-weight:700}
+  .imp-amount{margin-top:10px;text-align:center;border-radius:10px;padding:12px 8px;background:#f7f9fb;border:1px solid var(--line)}
+  .imp-amount .l{font-size:12px;color:var(--sub);margin-bottom:4px}
+  .imp-amount .v{font-size:24px;font-weight:800}
+  .imp-amount.down .v{color:var(--down-ink)}
+  .imp-amount.up .v{color:var(--up-ink)}
+  .imp-rev{margin-top:10px;display:flex;align-items:center;justify-content:center;gap:6px;font-size:12.5px;color:var(--sub)}
+  .imp-rev input{width:110px;padding:4px 8px;font-size:13px;border:1px solid var(--line);border-radius:8px;text-align:right}
   .note{margin-top:26px;color:var(--sub);font-size:11.5px;line-height:1.7}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <h1>介護報酬 地域区分 上乗せ割合検索</h1>
+  <h1>9年度介護報酬改定 地域区分 改定シミュレーション</h1>
   <div class="sub">区市町村名を入力すると、改定前・改定後の上乗せ割合を表示します</div>
   <div class="searchbox">
     <input type="text" id="q" placeholder="例：さいたま市（部分一致OK）" autocomplete="off" autofocus>
@@ -66,6 +79,19 @@
       <div class="col"><div class="label">改定後</div><div class="pct" id="rNew"></div><div class="kyuchi" id="rNewK"></div></div>
     </div>
     <div class="badge" id="rBadge"></div>
+    <div class="impact">
+      <h2>老健の減収インパクト（1単位の単価：人件費割合45%）</h2>
+      <div class="imp-grid">
+        <div class="imp-cell"><div class="l">現状単価</div><div class="v" id="impOld"></div></div>
+        <div class="imp-cell"><div class="l">見直し後単価</div><div class="v" id="impNew"></div></div>
+        <div class="imp-cell"><div class="l">単価比較（割合）</div><div class="v" id="impPct"></div></div>
+      </div>
+      <div class="imp-amount" id="impBox">
+        <div class="l" id="impLabel">年間の影響額（年間総収入 4億8千万円の場合）</div>
+        <div class="v" id="impAmount"></div>
+      </div>
+      <div class="imp-rev">年間総収入：<input type="text" id="rev" value="480,000,000">円で試算（変更可）</div>
+    </div>
   </div>
 
   <div class="note">
@@ -73,6 +99,8 @@
     全国1,741市区町村を収録しています。一覧に掲載のない市区町村（例：群馬県沼田市、福岡県久留米市）は
     「その他の地域」となり、改定前・改定後とも上乗せなし（0%）と表示します。東京23区は特別区（20%）として表示します。
     原本の明らかな誤記（寒川市→寒川町、下野町→下野市、山武町→山武市、新庄市→新城市、古河市（福岡）→古賀市）は正式名称に補正済みです。
+    減収インパクトは、老健（人件費割合45%）の1単位単価＝10円×（1＋0.45×上乗せ割合）（小数第2位まで）とし、
+    年間の影響額＝年間総収入×（見直し後単価−現状単価）÷現状単価 で試算しています（初期値：年間総収入4億8千万円）。
     正確な適用については必ず公式資料をご確認ください。
   </div>
 </div>
@@ -111,6 +139,34 @@ function render(list, q){
 
 function pv(s){return parseInt(s,10);}
 
+// 老健（人件費割合45%）の1単位単価と減収インパクト
+const RATIO = 0.45;
+let lastShown = null;
+function unitPrice(pctStr){ return Math.round(10 * (1 + RATIO * parseInt(pctStr,10)/100) * 100) / 100; }
+function getRevenue(){
+  const v = parseInt((document.getElementById('rev').value||'').replace(/[^0-9]/g,''),10);
+  return isNaN(v) ? 480000000 : v;
+}
+function fmtYen(n){
+  const sign = n < 0 ? '-' : n > 0 ? '+' : '';
+  return sign + Math.round(Math.abs(n)).toLocaleString('ja-JP') + ' 円';
+}
+function renderImpact(d){
+  const po = unitPrice(d.old), pn = unitPrice(d.new);
+  const ratio = (pn - po) / po;
+  const rev = getRevenue();
+  const amount = rev * ratio;
+  document.getElementById('impOld').textContent = po.toFixed(2) + '円';
+  document.getElementById('impNew').textContent = pn.toFixed(2) + '円';
+  const pctDisp = (ratio*100);
+  document.getElementById('impPct').textContent = (pctDisp>0?'+':'') + pctDisp.toFixed(1) + '%';
+  const box = document.getElementById('impBox');
+  box.className = 'imp-amount ' + (amount < -0.5 ? 'down' : amount > 0.5 ? 'up' : '');
+  const okuman = (rev/100000000).toLocaleString('ja-JP', {maximumFractionDigits:2});
+  document.getElementById('impLabel').textContent = '年間の影響額（年間総収入 ' + okuman + '億円の場合）';
+  document.getElementById('impAmount').textContent = Math.abs(amount) < 0.5 ? '±0 円' : fmtYen(amount);
+}
+
 // 級地マッピング：改定前は7区分、改定後は5区分
 const OLD_K = {'20%':'1級地','16%':'2級地','15%':'3級地','12%':'4級地','10%':'5級地','6%':'6級地','3%':'7級地','0%':'その他'};
 const NEW_K = {'20%':'1級地','16%':'2級地','12%':'3級地','8%':'4級地','4%':'5級地','0%':'その他'};
@@ -132,8 +188,16 @@ function show(d){
   if(diff > 0){ b.className='badge up'; b.textContent = '上乗せ割合が上がります（+' + diff + 'ポイント）'; }
   else if(diff < 0){ b.className='badge down'; b.textContent = '上乗せ割合が下がります（' + diff + 'ポイント）'; }
   else { b.className='badge same'; b.textContent = '変更ありません'; }
+  lastShown = d;
+  renderImpact(d);
   $result.classList.add('show');
 }
+
+document.getElementById('rev').addEventListener('input', ()=>{ if(lastShown) renderImpact(lastShown); });
+document.getElementById('rev').addEventListener('blur', function(){
+  const v = getRevenue();
+  this.value = v.toLocaleString('ja-JP');
+});
 
 $q.addEventListener('input', ()=>{ render(search($q.value), $q.value.trim()); });
 $q.addEventListener('keydown', e=>{
