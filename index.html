@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>介護報酬 地域区分 上乗せ割合検索</title>
+<style>
+  :root{
+    --bg:#f4f6f9; --card:#ffffff; --ink:#1a2433; --sub:#5b6b80;
+    --accent:#2563a8; --line:#dde4ec;
+    --up:#e8f5ec; --up-ink:#1d7a3e;
+    --down:#fdecec; --down-ink:#b3372f;
+    --same:#eef1f5; --same-ink:#4a5568;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Yu Gothic UI","Meiryo",sans-serif;background:var(--bg);color:var(--ink);min-height:100vh;padding:24px 16px}
+  .wrap{max-width:640px;margin:0 auto}
+  h1{font-size:20px;text-align:center;margin-bottom:4px}
+  .sub{text-align:center;color:var(--sub);font-size:12.5px;margin-bottom:20px}
+  .searchbox{position:relative}
+  input[type=text]{width:100%;padding:14px 16px;font-size:17px;border:2px solid var(--line);border-radius:12px;outline:none;background:var(--card)}
+  input[type=text]:focus{border-color:var(--accent)}
+  .hint{color:var(--sub);font-size:12px;margin:8px 2px 0}
+  .sugg{position:absolute;top:calc(100% + 6px);left:0;right:0;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 24px rgba(20,40,70,.12);max-height:320px;overflow-y:auto;z-index:10;display:none}
+  .sugg.open{display:block}
+  .sugg-item{padding:11px 16px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:1px solid var(--line);font-size:15px}
+  .sugg-item:last-child{border-bottom:none}
+  .sugg-item:hover,.sugg-item.active{background:#eaf2fb}
+  .sugg-item .pref{color:var(--sub);font-size:12.5px}
+  .sugg-item mark{background:#ffe9a8;border-radius:3px;padding:0 1px}
+  .noresult{padding:14px 16px;color:var(--sub);font-size:14px}
+  .result{margin-top:22px;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:24px 20px;box-shadow:0 4px 16px rgba(20,40,70,.06);display:none}
+  .result.show{display:block;animation:pop .18s ease}
+  @keyframes pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+  .r-name{font-size:22px;font-weight:700;text-align:center}
+  .r-pref{text-align:center;color:var(--sub);font-size:13px;margin:2px 0 18px}
+  .cols{display:flex;gap:12px;align-items:stretch}
+  .col{flex:1;border-radius:12px;padding:16px 8px;text-align:center;background:#f7f9fb;border:1px solid var(--line)}
+  .col .label{font-size:13px;color:var(--sub);margin-bottom:6px}
+  .col .pct{font-size:34px;font-weight:800;letter-spacing:.5px}
+  .col .kyuchi{font-size:15px;font-weight:700;color:var(--accent);margin-top:4px}
+  .arrow{display:flex;align-items:center;font-size:22px;color:var(--sub)}
+  .badge{margin:16px auto 0;display:table;padding:6px 16px;border-radius:999px;font-size:13.5px;font-weight:600}
+  .badge.up{background:var(--up);color:var(--up-ink)}
+  .badge.down{background:var(--down);color:var(--down-ink)}
+  .badge.same{background:var(--same);color:var(--same-ink)}
+  .note{margin-top:26px;color:var(--sub);font-size:11.5px;line-height:1.7}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>介護報酬 地域区分 上乗せ割合検索</h1>
+  <div class="sub">区市町村名を入力すると、改定前・改定後の上乗せ割合を表示します</div>
+  <div class="searchbox">
+    <input type="text" id="q" placeholder="例：さいたま市（部分一致OK）" autocomplete="off" autofocus>
+    <div class="sugg" id="sugg"></div>
+  </div>
+  <div class="hint">ひらがな・一部の文字でも検索できます（例：「さいたま」「横浜」「川」）</div>
+
+  <div class="result" id="result">
+    <div class="r-name" id="rName"></div>
+    <div class="r-pref" id="rPref"></div>
+    <div class="cols">
+      <div class="col"><div class="label">改定前</div><div class="pct" id="rOld"></div><div class="kyuchi" id="rOldK"></div></div>
+      <div class="arrow">→</div>
+      <div class="col"><div class="label">改定後</div><div class="pct" id="rNew"></div><div class="kyuchi" id="rNewK"></div></div>
+    </div>
+    <div class="badge" id="rBadge"></div>
+  </div>
+
+  <div class="note">
+    出典：「地域区分一覧（参考）」（新地域区分一覧）。現在の7区分から改定後は5区分に変更。
+    一覧に掲載のない区市町村（例：群馬県沼田市）は「その他の地域」となり、改定前・改定後とも上乗せなし（0%）です。
+    正確な適用については必ず公式資料をご確認ください。
+  </div>
+</div>
+<script>
+const DATA =
+[{"pref":"東京都","name":"特別区","old":"20%","new":"20%"},{"pref":"東京都","name":"調布市","old":"16%","new":"16%"},{"pref":"東京都","name":"町田市","old":"16%","new":"16%"},{"pref":"東京都","name":"狛江市","old":"16%","new":"16%"},{"pref":"東京都","name":"多摩市","old":"16%","new":"16%"},{"pref":"神奈川県","name":"横浜市","old":"16%","new":"16%"},{"pref":"神奈川県","name":"川崎市","old":"16%","new":"16%"},{"pref":"大阪府","name":"大阪市","old":"16%","new":"16%"},{"pref":"埼玉県","name":"さいたま市","old":"15%","new":"12%"},{"pref":"千葉県","name":"千葉市","old":"15%","new":"12%"},{"pref":"千葉県","name":"浦安市","old":"15%","new":"8%"},{"pref":"東京都","name":"八王子市","old":"15%","new":"16%"},{"pref":"東京都","name":"武蔵野市","old":"15%","new":"16%"},{"pref":"東京都","name":"三鷹市","old":"15%","new":"16%"},{"pref":"東京都","name":"青梅市","old":"15%","new":"16%"},{"pref":"東京都","name":"府中市","old":"15%","new":"16%"},{"pref":"東京都","name":"小金井市","old":"15%","new":"16%"},{"pref":"東京都","name":"小平市","old":"15%","new":"16%"},{"pref":"東京都","name":"日野市","old":"15%","new":"16%"},{"pref":"東京都","name":"東村山市","old":"15%","new":"16%"},{"pref":"東京都","name":"国分寺市","old":"15%","new":"16%"},{"pref":"東京都","name":"国立市","old":"15%","new":"16%"},{"pref":"東京都","name":"清瀬市","old":"15%","new":"16%"},{"pref":"東京都","name":"東久留米市","old":"15%","new":"16%"},{"pref":"東京都","name":"稲城市","old":"15%","new":"16%"},{"pref":"東京都","name":"西東京市","old":"15%","new":"16%"},{"pref":"神奈川県","name":"鎌倉市","old":"15%","new":"12%"},{"pref":"神奈川県","name":"厚木市","old":"15%","new":"16%"},{"pref":"愛知県","name":"名古屋市","old":"15%","new":"12%"},{"pref":"愛知県","name":"刈谷市","old":"15%","new":"12%"},{"pref":"愛知県","name":"豊田市","old":"15%","new":"12%"},{"pref":"大阪府","name":"守口市","old":"15%","new":"12%"},{"pref":"大阪府","name":"大東市","old":"15%","new":"12%"},{"pref":"大阪府","name":"門真市","old":"15%","new":"12%"},{"pref":"兵庫県","name":"西宮市","old":"15%","new":"12%"},{"pref":"兵庫県","name":"芦屋市","old":"15%","new":"12%"},{"pref":"兵庫県","name":"宝塚市","old":"15%","new":"12%"},{"pref":"茨城県","name":"牛久市","old":"12%","new":"8%"},{"pref":"埼玉県","name":"朝霞市","old":"12%","new":"8%"},{"pref":"埼玉県","name":"志木市","old":"12%","new":"12%"},{"pref":"埼玉県","name":"和光市","old":"12%","new":"12%"},{"pref":"千葉県","name":"船橋市","old":"12%","new":"8%"},{"pref":"千葉県","name":"成田市","old":"12%","new":"12%"},{"pref":"千葉県","name":"習志野市","old":"12%","new":"12%"},{"pref":"東京都","name":"立川市","old":"12%","new":"16%"},{"pref":"東京都","name":"昭島市","old":"12%","new":"16%"},{"pref":"東京都","name":"東大和市","old":"12%","new":"16%"},{"pref":"神奈川県","name":"相模原市","old":"12%","new":"12%"},{"pref":"神奈川県","name":"横須賀市","old":"12%","new":"12%"},{"pref":"神奈川県","name":"藤沢市","old":"12%","new":"16%"},{"pref":"神奈川県","name":"逗子市","old":"12%","new":"12%"},{"pref":"神奈川県","name":"三浦市","old":"12%","new":"12%"},{"pref":"神奈川県","name":"海老名市","old":"12%","new":"12%"},{"pref":"大阪府","name":"豊中市","old":"12%","new":"12%"},{"pref":"大阪府","name":"池田市","old":"12%","new":"12%"},{"pref":"大阪府","name":"吹田市","old":"12%","new":"16%"},{"pref":"大阪府","name":"高槻市","old":"12%","new":"12%"},{"pref":"大阪府","name":"寝屋川市","old":"12%","new":"12%"},{"pref":"大阪府","name":"箕面市","old":"12%","new":"12%"},{"pref":"大阪府","name":"四条畷市","old":"12%","new":"12%"},{"pref":"兵庫県","name":"神戸市","old":"12%","new":"8%"},{"pref":"茨城県","name":"水戸市","old":"10%","new":"8%"},{"pref":"茨城県","name":"日立市","old":"10%","new":"8%"},{"pref":"茨城県","name":"龍ヶ崎市","old":"10%","new":"8%"},{"pref":"茨城県","name":"取手市","old":"10%","new":"12%"},{"pref":"茨城県","name":"つくば市","old":"10%","new":"16%"},{"pref":"茨城県","name":"守谷市","old":"10%","new":"12%"},{"pref":"埼玉県","name":"川口市","old":"10%","new":"4%"},{"pref":"埼玉県","name":"草加市","old":"10%","new":"4%"},{"pref":"埼玉県","name":"戸田市","old":"10%","new":"4%"},{"pref":"埼玉県","name":"新座市","old":"10%","new":"8%"},{"pref":"埼玉県","name":"八潮市","old":"10%","new":"4%"},{"pref":"埼玉県","name":"ふじみ野市","old":"10%","new":"8%"},{"pref":"千葉県","name":"市川市","old":"10%","new":"8%"},{"pref":"千葉県","name":"松戸市","old":"10%","new":"8%"},{"pref":"千葉県","name":"佐倉市","old":"10%","new":"8%"},{"pref":"千葉県","name":"市原市","old":"10%","new":"8%"},{"pref":"千葉県","name":"八千代市","old":"10%","new":"8%"},{"pref":"千葉県","name":"四街道市","old":"10%","new":"8%"},{"pref":"千葉県","name":"袖ヶ浦市","old":"10%","new":"12%"},{"pref":"千葉県","name":"印西市","old":"10%","new":"12%"},{"pref":"千葉県","name":"栄町","old":"10%","new":"4%"},{"pref":"東京都","name":"福生市","old":"10%","new":"16%"},{"pref":"東京都","name":"あきる野市","old":"10%","new":"16%"},{"pref":"東京都","name":"日の出町","old":"10%","new":"16%"},{"pref":"神奈川県","name":"平塚市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"小田原市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"茅ヶ崎市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"大和市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"伊勢原市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"座間市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"綾瀬市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"葉山町","old":"10%","new":"12%"},{"pref":"神奈川県","name":"寒川市","old":"10%","new":"12%"},{"pref":"神奈川県","name":"愛川町","old":"10%","new":"12%"},{"pref":"愛知県","name":"知立市","old":"10%","new":"8%"},{"pref":"愛知県","name":"豊明市","old":"10%","new":"12%"},{"pref":"愛知県","name":"みよし市","old":"10%","new":"8%"},{"pref":"滋賀県","name":"大津市","old":"10%","new":"8%"},{"pref":"滋賀県","name":"草津市","old":"10%","new":"8%"},{"pref":"滋賀県","name":"栗東市","old":"10%","new":"8%"},{"pref":"京都府","name":"京都市","old":"10%","new":"8%"},{"pref":"京都府","name":"長岡京市","old":"10%","new":"12%"},{"pref":"大阪府","name":"堺市","old":"10%","new":"12%"},{"pref":"大阪府","name":"枚方市","old":"10%","new":"12%"},{"pref":"大阪府","name":"茨木市","old":"10%","new":"12%"},{"pref":"大阪府","name":"八尾市","old":"10%","new":"12%"},{"pref":"大阪府","name":"松原市","old":"10%","new":"12%"},{"pref":"大阪府","name":"摂津市","old":"10%","new":"12%"},{"pref":"大阪府","name":"高石市","old":"10%","new":"12%"},{"pref":"大阪府","name":"東大阪市","old":"10%","new":"12%"},{"pref":"大阪府","name":"交野市","old":"10%","new":"12%"},{"pref":"兵庫県","name":"尼崎市","old":"10%","new":"8%"},{"pref":"兵庫県","name":"伊丹市","old":"10%","new":"8%"},{"pref":"兵庫県","name":"川西市","old":"10%","new":"8%"},{"pref":"兵庫県","name":"三田市","old":"10%","new":"8%"},{"pref":"広島県","name":"広島市","old":"10%","new":"8%"},{"pref":"広島県","name":"府中市","old":"10%","new":"4%"},{"pref":"福岡県","name":"福岡市","old":"10%","new":"8%"},{"pref":"福岡県","name":"春日市","old":"10%","new":"8%"},{"pref":"宮城県","name":"仙台市","old":"6%","new":"8%"},{"pref":"宮城県","name":"多賀城市","old":"6%","new":"8%"},{"pref":"茨城県","name":"土浦市","old":"6%","new":"8%"},{"pref":"茨城県","name":"古河市","old":"6%","new":"4%"},{"pref":"茨城県","name":"利根町","old":"6%","new":"4%"},{"pref":"栃木県","name":"宇都宮市","old":"6%","new":"4%"},{"pref":"栃木県","name":"野木町","old":"6%","new":"4%"},{"pref":"群馬県","name":"高崎市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"川越市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"行田市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"所沢市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"飯能市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"加須市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"東松山市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"春日部市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"狭山市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"羽生市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"鴻巣市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"上尾市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"越谷市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"蕨市","old":"6%","new":"12%"},{"pref":"埼玉県","name":"入間市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"桶川市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"久喜市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"北本市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"富士見市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"三郷市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"蓮田市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"坂戸市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"幸手市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"鶴ヶ島市","old":"6%","new":"8%"},{"pref":"埼玉県","name":"吉川市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"白岡市","old":"6%","new":"4%"},{"pref":"埼玉県","name":"伊奈町","old":"6%","new":"4%"},{"pref":"埼玉県","name":"三芳町","old":"6%","new":"4%"},{"pref":"埼玉県","name":"宮代町","old":"6%","new":"4%"},{"pref":"埼玉県","name":"杉戸町","old":"6%","new":"4%"},{"pref":"埼玉県","name":"松伏町","old":"6%","new":"4%"},{"pref":"千葉県","name":"木更津市","old":"6%","new":"4%"},{"pref":"千葉県","name":"野田市","old":"6%","new":"4%"},{"pref":"千葉県","name":"茂原市","old":"6%","new":"4%"},{"pref":"千葉県","name":"柏市","old":"6%","new":"8%"},{"pref":"千葉県","name":"流山市","old":"6%","new":"4%"},{"pref":"千葉県","name":"我孫子市","old":"6%","new":"12%"},{"pref":"千葉県","name":"鎌ヶ谷市","old":"6%","new":"4%"},{"pref":"千葉県","name":"白井市","old":"6%","new":"4%"},{"pref":"千葉県","name":"酒々井町","old":"6%","new":"4%"},{"pref":"東京都","name":"武蔵村山市","old":"6%","new":"16%"},{"pref":"東京都","name":"羽村市","old":"6%","new":"16%"},{"pref":"東京都","name":"瑞穂町","old":"6%","new":"16%"},{"pref":"東京都","name":"奥多摩町","old":"6%","new":"16%"},{"pref":"東京都","name":"檜原村","old":"6%","new":"16%"},{"pref":"神奈川県","name":"秦野市","old":"6%","new":"12%"},{"pref":"神奈川県","name":"大磯町","old":"6%","new":"12%"},{"pref":"神奈川県","name":"二宮町","old":"6%","new":"12%"},{"pref":"神奈川県","name":"中井町","old":"6%","new":"12%"},{"pref":"神奈川県","name":"清川村","old":"6%","new":"12%"},{"pref":"岐阜県","name":"岐阜市","old":"6%","new":"4%"},{"pref":"静岡県","name":"静岡市","old":"6%","new":"8%"},{"pref":"愛知県","name":"岡崎市","old":"6%","new":"8%"},{"pref":"愛知県","name":"一宮市","old":"6%","new":"8%"},{"pref":"愛知県","name":"瀬戸市","old":"6%","new":"8%"},{"pref":"愛知県","name":"春日井市","old":"6%","new":"8%"},{"pref":"愛知県","name":"津島市","old":"6%","new":"8%"},{"pref":"愛知県","name":"碧南市","old":"6%","new":"8%"},{"pref":"愛知県","name":"安城市","old":"6%","new":"8%"},{"pref":"愛知県","name":"西尾市","old":"6%","new":"8%"},{"pref":"愛知県","name":"犬山市","old":"6%","new":"8%"},{"pref":"愛知県","name":"江南市","old":"6%","new":"8%"},{"pref":"愛知県","name":"稲沢市","old":"6%","new":"8%"},{"pref":"愛知県","name":"尾張旭市","old":"6%","new":"8%"},{"pref":"愛知県","name":"岩倉市","old":"6%","new":"8%"},{"pref":"愛知県","name":"日進市","old":"6%","new":"12%"},{"pref":"愛知県","name":"愛西市","old":"6%","new":"8%"},{"pref":"愛知県","name":"清須市","old":"6%","new":"8%"},{"pref":"愛知県","name":"北名古屋市","old":"6%","new":"8%"},{"pref":"愛知県","name":"弥富市","old":"6%","new":"8%"},{"pref":"愛知県","name":"あま市","old":"6%","new":"8%"},{"pref":"愛知県","name":"長久手市","old":"6%","new":"8%"},{"pref":"愛知県","name":"東郷町","old":"6%","new":"8%"},{"pref":"愛知県","name":"大治町","old":"6%","new":"8%"},{"pref":"愛知県","name":"蟹江町","old":"6%","new":"8%"},{"pref":"愛知県","name":"豊山町","old":"6%","new":"8%"},{"pref":"愛知県","name":"飛島村","old":"6%","new":"8%"},{"pref":"三重県","name":"津市","old":"6%","new":"4%"},{"pref":"三重県","name":"四日市市","old":"6%","new":"8%"},{"pref":"三重県","name":"桑名市","old":"6%","new":"4%"},{"pref":"三重県","name":"鈴鹿市","old":"6%","new":"8%"},{"pref":"三重県","name":"亀山市","old":"6%","new":"4%"},{"pref":"滋賀県","name":"彦根市","old":"6%","new":"4%"},{"pref":"滋賀県","name":"守山市","old":"6%","new":"4%"},{"pref":"滋賀県","name":"甲賀市","old":"6%","new":"4%"},{"pref":"京都府","name":"宇治市","old":"6%","new":"8%"},{"pref":"京都府","name":"亀岡市","old":"6%","new":"8%"},{"pref":"京都府","name":"城陽市","old":"6%","new":"8%"},{"pref":"京都府","name":"向日市","old":"6%","new":"8%"},{"pref":"京都府","name":"八幡市","old":"6%","new":"8%"},{"pref":"京都府","name":"京田辺市","old":"6%","new":"8%"},{"pref":"京都府","name":"木津川市","old":"6%","new":"8%"},{"pref":"京都府","name":"大山崎町","old":"6%","new":"8%"},{"pref":"京都府","name":"精華町","old":"6%","new":"8%"},{"pref":"大阪府","name":"岸和田市","old":"6%","new":"12%"},{"pref":"大阪府","name":"泉大津市","old":"6%","new":"12%"},{"pref":"大阪府","name":"貝塚市","old":"6%","new":"12%"},{"pref":"大阪府","name":"泉佐野市","old":"6%","new":"12%"},{"pref":"大阪府","name":"富田林市","old":"6%","new":"12%"},{"pref":"大阪府","name":"河内長野市","old":"6%","new":"12%"},{"pref":"大阪府","name":"和泉市","old":"6%","new":"12%"},{"pref":"大阪府","name":"柏原市","old":"6%","new":"12%"},{"pref":"大阪府","name":"羽曳野市","old":"6%","new":"12%"},{"pref":"大阪府","name":"藤井寺市","old":"6%","new":"12%"},{"pref":"大阪府","name":"泉南市","old":"6%","new":"12%"},{"pref":"大阪府","name":"大阪狭山市","old":"6%","new":"12%"},{"pref":"大阪府","name":"阪南市","old":"6%","new":"12%"},{"pref":"大阪府","name":"島本町","old":"6%","new":"12%"},{"pref":"大阪府","name":"豊能町","old":"6%","new":"12%"},{"pref":"大阪府","name":"能勢町","old":"6%","new":"12%"},{"pref":"大阪府","name":"忠岡町","old":"6%","new":"12%"},{"pref":"大阪府","name":"熊取町","old":"6%","new":"12%"},{"pref":"大阪府","name":"田尻町","old":"6%","new":"12%"},{"pref":"大阪府","name":"岬町","old":"6%","new":"12%"},{"pref":"大阪府","name":"太子町","old":"6%","new":"12%"},{"pref":"大阪府","name":"河南町","old":"6%","new":"12%"},{"pref":"大阪府","name":"千早赤阪村","old":"6%","new":"12%"},{"pref":"兵庫県","name":"明石市","old":"6%","new":"8%"},{"pref":"兵庫県","name":"猪名川町","old":"6%","new":"4%"},{"pref":"奈良県","name":"奈良市","old":"6%","new":"8%"},{"pref":"奈良県","name":"大和郡山市","old":"6%","new":"8%"},{"pref":"奈良県","name":"生駒市","old":"6%","new":"4%"},{"pref":"和歌山県","name":"和歌山市","old":"6%","new":"4%"},{"pref":"和歌山県","name":"橋本市","old":"6%","new":"4%"},{"pref":"福岡県","name":"大野城市","old":"6%","new":"4%"},{"pref":"福岡県","name":"太宰府市","old":"6%","new":"4%"},{"pref":"福岡県","name":"福津市","old":"6%","new":"8%"},{"pref":"福岡県","name":"糸島市","old":"6%","new":"4%"},{"pref":"福岡県","name":"那珂川市","old":"6%","new":"4%"},{"pref":"福岡県","name":"粕屋町","old":"6%","new":"4%"},{"pref":"北海道","name":"札幌市","old":"3%","new":"4%"},{"pref":"茨城県","name":"結城市","old":"3%","new":"4%"},{"pref":"茨城県","name":"下妻市","old":"3%","new":"4%"},{"pref":"茨城県","name":"常総市","old":"3%","new":"4%"},{"pref":"茨城県","name":"笠間市","old":"3%","new":"4%"},{"pref":"茨城県","name":"稲敷市","old":"3%","new":"4%"},{"pref":"茨城県","name":"つくばみらい市","old":"3%","new":"4%"},{"pref":"茨城県","name":"大洗町","old":"3%","new":"4%"},{"pref":"茨城県","name":"阿見町","old":"3%","new":"4%"},{"pref":"茨城県","name":"河内町","old":"3%","new":"4%"},{"pref":"茨城県","name":"八千代町","old":"3%","new":"4%"},{"pref":"茨城県","name":"五霞町","old":"3%","new":"4%"},{"pref":"茨城県","name":"境町","old":"3%","new":"4%"},{"pref":"栃木県","name":"栃木市","old":"3%","new":"4%"},{"pref":"栃木県","name":"鹿沼市","old":"3%","new":"4%"},{"pref":"栃木県","name":"日光市","old":"3%","new":"4%"},{"pref":"栃木県","name":"小山市","old":"3%","new":"4%"},{"pref":"栃木県","name":"真岡市","old":"3%","new":"4%"},{"pref":"栃木県","name":"大田原市","old":"3%","new":"4%"},{"pref":"栃木県","name":"さくら市","old":"3%","new":"4%"},{"pref":"栃木県","name":"下野町","old":"3%","new":"4%"},{"pref":"栃木県","name":"壬生町","old":"3%","new":"4%"},{"pref":"群馬県","name":"前橋市","old":"3%","new":"4%"},{"pref":"群馬県","name":"伊勢崎市","old":"3%","new":"0%"},{"pref":"群馬県","name":"太田市","old":"3%","new":"4%"},{"pref":"群馬県","name":"渋川市","old":"3%","new":"0%"},{"pref":"群馬県","name":"榛東村","old":"3%","new":"0%"},{"pref":"群馬県","name":"吉岡町","old":"3%","new":"0%"},{"pref":"群馬県","name":"玉村町","old":"3%","new":"0%"},{"pref":"埼玉県","name":"熊谷市","old":"3%","new":"4%"},{"pref":"埼玉県","name":"深谷市","old":"3%","new":"4%"},{"pref":"埼玉県","name":"日高市","old":"3%","new":"4%"},{"pref":"埼玉県","name":"毛呂山町","old":"3%","new":"4%"},{"pref":"埼玉県","name":"越生町","old":"3%","new":"4%"},{"pref":"埼玉県","name":"滑川町","old":"3%","new":"4%"},{"pref":"埼玉県","name":"川島町","old":"3%","new":"4%"},{"pref":"埼玉県","name":"吉見町","old":"3%","new":"4%"},{"pref":"埼玉県","name":"鳩山町","old":"3%","new":"4%"},{"pref":"埼玉県","name":"寄居町","old":"3%","new":"4%"},{"pref":"千葉県","name":"東金市","old":"3%","new":"4%"},{"pref":"千葉県","name":"君津市","old":"3%","new":"4%"},{"pref":"千葉県","name":"富津市","old":"3%","new":"8%"},{"pref":"千葉県","name":"八街市","old":"3%","new":"4%"},{"pref":"千葉県","name":"富里市","old":"3%","new":"4%"},{"pref":"千葉県","name":"山武町","old":"3%","new":"4%"},{"pref":"千葉県","name":"大網白里市","old":"3%","new":"4%"},{"pref":"千葉県","name":"長柄町","old":"3%","new":"4%"},{"pref":"千葉県","name":"長南町","old":"3%","new":"4%"},{"pref":"神奈川県","name":"南足柄市","old":"3%","new":"12%"},{"pref":"神奈川県","name":"山北町","old":"3%","new":"12%"},{"pref":"神奈川県","name":"箱根町","old":"3%","new":"12%"},{"pref":"新潟県","name":"新潟市","old":"3%","new":"0%"},{"pref":"富山県","name":"富山市","old":"3%","new":"4%"},{"pref":"石川県","name":"金沢市","old":"3%","new":"4%"},{"pref":"石川県","name":"内灘町","old":"3%","new":"0%"},{"pref":"福井県","name":"福井市","old":"3%","new":"0%"},{"pref":"山梨県","name":"甲府市","old":"3%","new":"4%"},{"pref":"山梨県","name":"南アルプス市","old":"3%","new":"0%"},{"pref":"山梨県","name":"南部町","old":"3%","new":"0%"},{"pref":"長野県","name":"長野市","old":"3%","new":"4%"},{"pref":"長野県","name":"松本市","old":"3%","new":"4%"},{"pref":"長野県","name":"塩尻市","old":"3%","new":"4%"},{"pref":"岐阜県","name":"大垣市","old":"3%","new":"0%"},{"pref":"岐阜県","name":"多治見市","old":"3%","new":"0%"},{"pref":"岐阜県","name":"美濃加茂市","old":"3%","new":"0%"},{"pref":"岐阜県","name":"各務原市","old":"3%","new":"0%"},{"pref":"岐阜県","name":"可児市","old":"3%","new":"0%"},{"pref":"静岡県","name":"浜松市","old":"3%","new":"4%"},{"pref":"静岡県","name":"沼津市","old":"3%","new":"4%"},{"pref":"静岡県","name":"三島市","old":"3%","new":"4%"},{"pref":"静岡県","name":"富士宮市","old":"3%","new":"4%"},{"pref":"静岡県","name":"島田市","old":"3%","new":"4%"},{"pref":"静岡県","name":"富士市","old":"3%","new":"4%"},{"pref":"静岡県","name":"磐田市","old":"3%","new":"4%"},{"pref":"静岡県","name":"焼津市","old":"3%","new":"4%"},{"pref":"静岡県","name":"掛川市","old":"3%","new":"4%"},{"pref":"静岡県","name":"藤枝市","old":"3%","new":"4%"},{"pref":"静岡県","name":"御殿場市","old":"3%","new":"4%"},{"pref":"静岡県","name":"袋井市","old":"3%","new":"4%"},{"pref":"静岡県","name":"裾野市","old":"3%","new":"12%"},{"pref":"静岡県","name":"函南町","old":"3%","new":"4%"},{"pref":"静岡県","name":"清水町","old":"3%","new":"4%"},{"pref":"静岡県","name":"長泉町","old":"3%","new":"4%"},{"pref":"静岡県","name":"小山町","old":"3%","new":"4%"},{"pref":"静岡県","name":"川根本町","old":"3%","new":"4%"},{"pref":"静岡県","name":"森町","old":"3%","new":"4%"},{"pref":"愛知県","name":"豊橋市","old":"3%","new":"8%"},{"pref":"愛知県","name":"半田市","old":"3%","new":"8%"},{"pref":"愛知県","name":"豊川市","old":"3%","new":"8%"},{"pref":"愛知県","name":"蒲郡市","old":"3%","new":"8%"},{"pref":"愛知県","name":"常滑市","old":"3%","new":"8%"},{"pref":"愛知県","name":"小牧市","old":"3%","new":"8%"},{"pref":"愛知県","name":"新庄市","old":"3%","new":"8%"},{"pref":"愛知県","name":"東海市","old":"3%","new":"8%"},{"pref":"愛知県","name":"大府市","old":"3%","new":"8%"},{"pref":"愛知県","name":"知多市","old":"3%","new":"8%"},{"pref":"愛知県","name":"高浜市","old":"3%","new":"8%"},{"pref":"愛知県","name":"田原市","old":"3%","new":"8%"},{"pref":"愛知県","name":"大口町","old":"3%","new":"8%"},{"pref":"愛知県","name":"扶桑町","old":"3%","new":"8%"},{"pref":"愛知県","name":"阿久比町","old":"3%","new":"8%"},{"pref":"愛知県","name":"東浦町","old":"3%","new":"8%"},{"pref":"愛知県","name":"武豊町","old":"3%","new":"8%"},{"pref":"愛知県","name":"幸田町","old":"3%","new":"8%"},{"pref":"愛知県","name":"設楽町","old":"3%","new":"8%"},{"pref":"愛知県","name":"東栄町","old":"3%","new":"8%"},{"pref":"愛知県","name":"豊根村","old":"3%","new":"8%"},{"pref":"三重県","name":"名張市","old":"3%","new":"4%"},{"pref":"三重県","name":"いなべ市","old":"3%","new":"4%"},{"pref":"三重県","name":"伊賀市","old":"3%","new":"4%"},{"pref":"三重県","name":"木曾岬町","old":"3%","new":"4%"},{"pref":"三重県","name":"東員町","old":"3%","new":"4%"},{"pref":"三重県","name":"菰野町","old":"3%","new":"4%"},{"pref":"三重県","name":"朝日町","old":"3%","new":"4%"},{"pref":"三重県","name":"川越町","old":"3%","new":"4%"},{"pref":"滋賀県","name":"長浜市","old":"3%","new":"4%"},{"pref":"滋賀県","name":"近江八幡市","old":"3%","new":"4%"},{"pref":"滋賀県","name":"野洲市","old":"3%","new":"4%"},{"pref":"滋賀県","name":"湖南市","old":"3%","new":"4%"},{"pref":"滋賀県","name":"高島市","old":"3%","new":"4%"},{"pref":"滋賀県","name":"東近江市","old":"3%","new":"4%"},{"pref":"滋賀県","name":"日野町","old":"3%","new":"4%"},{"pref":"滋賀県","name":"竜王町","old":"3%","new":"4%"},{"pref":"京都府","name":"久御山町","old":"3%","new":"8%"},{"pref":"兵庫県","name":"姫路市","old":"3%","new":"4%"},{"pref":"兵庫県","name":"加古川市","old":"3%","new":"4%"},{"pref":"兵庫県","name":"三木市","old":"3%","new":"4%"},{"pref":"兵庫県","name":"高砂市","old":"3%","new":"8%"},{"pref":"兵庫県","name":"稲美町","old":"3%","new":"4%"},{"pref":"兵庫県","name":"播磨町","old":"3%","new":"4%"},{"pref":"奈良県","name":"大和高田市","old":"3%","new":"4%"},{"pref":"奈良県","name":"天理市","old":"3%","new":"8%"},{"pref":"奈良県","name":"橿原市","old":"3%","new":"4%"},{"pref":"奈良県","name":"桜井市","old":"3%","new":"4%"},{"pref":"奈良県","name":"御所市","old":"3%","new":"4%"},{"pref":"奈良県","name":"香芝市","old":"3%","new":"4%"},{"pref":"奈良県","name":"葛城市","old":"3%","new":"4%"},{"pref":"奈良県","name":"宇陀市","old":"3%","new":"4%"},{"pref":"奈良県","name":"山添村","old":"3%","new":"4%"},{"pref":"奈良県","name":"平群町","old":"3%","new":"4%"},{"pref":"奈良県","name":"三郷町","old":"3%","new":"4%"},{"pref":"奈良県","name":"斑鳩町","old":"3%","new":"4%"},{"pref":"奈良県","name":"安堵町","old":"3%","new":"4%"},{"pref":"奈良県","name":"川西町","old":"3%","new":"4%"},{"pref":"奈良県","name":"三宅町","old":"3%","new":"4%"},{"pref":"奈良県","name":"田原本町","old":"3%","new":"4%"},{"pref":"奈良県","name":"曽爾村","old":"3%","new":"4%"},{"pref":"奈良県","name":"明日香村","old":"3%","new":"4%"},{"pref":"奈良県","name":"上牧町","old":"3%","new":"4%"},{"pref":"奈良県","name":"王寺町","old":"3%","new":"4%"},{"pref":"奈良県","name":"広陵町","old":"3%","new":"4%"},{"pref":"奈良県","name":"河合町","old":"3%","new":"4%"},{"pref":"岡山県","name":"岡山市","old":"3%","new":"4%"},{"pref":"広島県","name":"東広島市","old":"3%","new":"4%"},{"pref":"広島県","name":"廿日市市","old":"3%","new":"4%"},{"pref":"広島県","name":"海田町","old":"3%","new":"4%"},{"pref":"広島県","name":"熊野町","old":"3%","new":"4%"},{"pref":"広島県","name":"坂町","old":"3%","new":"4%"},{"pref":"山口県","name":"周南市","old":"3%","new":"0%"},{"pref":"徳島県","name":"徳島市","old":"3%","new":"0%"},{"pref":"香川県","name":"高松市","old":"3%","new":"4%"},{"pref":"福岡県","name":"北九州市","old":"3%","new":"4%"},{"pref":"福岡県","name":"飯塚市","old":"3%","new":"4%"},{"pref":"福岡県","name":"筑紫野市","old":"3%","new":"4%"},{"pref":"福岡県","name":"古河市","old":"3%","new":"4%"},{"pref":"長崎県","name":"長崎市","old":"3%","new":"0%"}];
+const $q = document.getElementById('q');
+const $sugg = document.getElementById('sugg');
+const $result = document.getElementById('result');
+let activeIdx = -1, current = [];
+
+function esc(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+
+function search(q){
+  q = q.trim();
+  if(!q) return [];
+  return DATA.filter(d => d.name.includes(q) || (d.pref + d.name).includes(q)).slice(0, 30);
+}
+
+function render(list, q){
+  current = list; activeIdx = -1;
+  if(!q.trim()){ $sugg.classList.remove('open'); return; }
+  if(list.length === 0){
+    $sugg.innerHTML = '<div class="sugg-item" data-other="1"><span>一覧に掲載なし →「その他の地域」として表示</span><span class="pref">0%→0%</span></div>' +
+      '<div class="noresult">一覧に掲載のない区市町村は「その他の地域」（上乗せなし）となります</div>';
+    $sugg.classList.add('open'); return;
+  }
+  $sugg.innerHTML = list.map((d,i)=>{
+    const nm = esc(d.name).replace(new RegExp('('+q.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+')','g'),'<mark>$1</mark>');
+    return `<div class="sugg-item" data-i="${i}"><span>${nm}</span><span class="pref">${esc(d.pref)}｜${d.old}→${d.new}</span></div>`;
+  }).join('');
+  $sugg.classList.add('open');
+}
+
+function pv(s){return parseInt(s,10);}
+
+// 級地マッピング：改定前は7区分、改定後は5区分
+const OLD_K = {'20%':'1級地','16%':'2級地','15%':'3級地','12%':'4級地','10%':'5級地','6%':'6級地','3%':'7級地','0%':'その他'};
+const NEW_K = {'20%':'1級地','16%':'2級地','12%':'3級地','8%':'4級地','4%':'5級地','0%':'その他'};
+
+function showOther(){
+  const name = $q.value.trim();
+  if(!name) return;
+  $sugg.classList.remove('open');
+  document.getElementById('rName').textContent = name;
+  document.getElementById('rPref').textContent = 'その他の地域（一覧に掲載なし）';
+  document.getElementById('rOld').textContent = '0%';
+  document.getElementById('rNew').textContent = '0%';
+  document.getElementById('rOldK').textContent = 'その他';
+  document.getElementById('rNewK').textContent = 'その他';
+  const b = document.getElementById('rBadge');
+  b.className = 'badge same';
+  b.textContent = '変更ありません（上乗せなし）';
+  $result.classList.add('show');
+}
+
+function show(d){
+  $sugg.classList.remove('open');
+  $q.value = d.name;
+  document.getElementById('rName').textContent = d.name;
+  document.getElementById('rPref').textContent = d.pref;
+  document.getElementById('rOld').textContent = d.old;
+  document.getElementById('rNew').textContent = d.new;
+  document.getElementById('rOldK').textContent = OLD_K[d.old] || '';
+  document.getElementById('rNewK').textContent = NEW_K[d.new] || '';
+  const b = document.getElementById('rBadge');
+  const diff = pv(d.new) - pv(d.old);
+  if(diff > 0){ b.className='badge up'; b.textContent = '上乗せ割合が上がります（+' + diff + 'ポイント）'; }
+  else if(diff < 0){ b.className='badge down'; b.textContent = '上乗せ割合が下がります（' + diff + 'ポイント）'; }
+  else { b.className='badge same'; b.textContent = '変更ありません'; }
+  $result.classList.add('show');
+}
+
+$q.addEventListener('input', ()=>{ render(search($q.value), $q.value.trim()); });
+$q.addEventListener('keydown', e=>{
+  const items = $sugg.querySelectorAll('.sugg-item');
+  if(e.key==='ArrowDown'){ e.preventDefault(); activeIdx=Math.min(activeIdx+1, items.length-1); }
+  else if(e.key==='ArrowUp'){ e.preventDefault(); activeIdx=Math.max(activeIdx-1, 0); }
+  else if(e.key==='Enter'){
+    e.preventDefault();
+    if(activeIdx>=0 && current[activeIdx]) show(current[activeIdx]);
+    else if(current.length>0) show(current[0]);
+    else showOther();
+    return;
+  } else if(e.key==='Escape'){ $sugg.classList.remove('open'); return; }
+  else return;
+  items.forEach((el,i)=>el.classList.toggle('active', i===activeIdx));
+  if(items[activeIdx]) items[activeIdx].scrollIntoView({block:'nearest'});
+});
+$sugg.addEventListener('mousedown', e=>{
+  const it = e.target.closest('.sugg-item');
+  if(!it) return;
+  if(it.dataset.other) showOther();
+  else show(current[+it.dataset.i]);
+});
+document.addEventListener('click', e=>{
+  if(!e.target.closest('.searchbox')) $sugg.classList.remove('open');
+});
+</script>
+</body>
+</html>
